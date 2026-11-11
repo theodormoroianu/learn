@@ -1,0 +1,3 @@
+# Same versions as the in-browser Pyodide distribution (see public/pyodide-worker.js)
+polars==1.33.1
+numpy>=2.3

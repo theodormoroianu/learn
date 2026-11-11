@@ -1,0 +1,143 @@
+import type { Question } from '../../types';
+
+const quiz: Question[] = [
+  {
+    type: 'mcq',
+    prompt: 'Default choice for a heap-allocated object with a single, clear owner?',
+    options: ['`std::shared_ptr`', '`std::unique_ptr`', 'A raw pointer with a comment', '`std::weak_ptr`'],
+    answer: 1,
+    explain: 'unique_ptr has zero overhead and makes ownership transfer explicit. Convert to shared_ptr later if you really need sharing (it converts implicitly from an rvalue unique_ptr).',
+  },
+  {
+    type: 'mcq',
+    prompt: '`std::shared_ptr<Base> p = std::make_shared<Derived>();` and Base has a **non-virtual** destructor. When p dies, which destructor runs?',
+    options: ['Only ~Base (slicing bug)', '~Derived then ~Base, because the control block stores a deleter for Derived', 'Undefined behaviour', 'Compile error'],
+    answer: 1,
+    explain: 'The control block is created for the real type and type-erases its destruction. (unique_ptr<Base> would NOT save you here.)',
+  },
+  {
+    type: 'mcq',
+    prompt: 'Which statement about `sizeof` is correct on 64-bit?',
+    options: [
+      '`unique_ptr<T>` = 8, `shared_ptr<T>` = 16, `weak_ptr<T>` = 16',
+      '`unique_ptr<T>` = 16, `shared_ptr<T>` = 16',
+      '`shared_ptr<T>` = 8 because the count lives in T',
+      'All smart pointers are 8 bytes',
+    ],
+    answer: 0,
+    explain: 'shared_ptr and weak_ptr both hold the object pointer and the control-block pointer.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'What does the aliasing constructor `shared_ptr<U>(const shared_ptr<T>& owner, U* p)` do?',
+    options: [
+      'Creates a new control block for p',
+      'Shares owner’s control block (keeps owner’s object alive) while `get()` returns p',
+      'Copies *p into a new allocation',
+      'Converts T* to U* with dynamic_cast',
+    ],
+    answer: 1,
+    explain: 'Ownership and the stored pointer are independent. Useful for pointing at members or sub-objects of a shared object.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'A function needs to read a `Widget` owned by a `shared_ptr` but does not store it. Best parameter type?',
+    options: ['`std::shared_ptr<Widget>` by value', '`const Widget&`', '`std::weak_ptr<Widget>`', '`std::unique_ptr<Widget>&`'],
+    answer: 1,
+    explain: 'Don’t pay for atomic increments or couple the function to an ownership model it doesn’t use.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'When is the memory of the control block of a `shared_ptr(new T)` freed?',
+    options: ['When strong count reaches 0', 'When weak count (including the +1 held by strong owners) reaches 0', 'Never', 'At program exit'],
+    answer: 1,
+    explain: 'The object dies at strong == 0, but weak_ptrs still need the control block to answer `expired()` and `lock()`.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'What does this print?',
+    code: `auto a = std::make_shared<int>(1);\nauto b = a;\nauto c = std::move(b);\nstd::cout << a.use_count() << (b ? "B" : "-");`,
+    options: ['3B', '2-', '2B', '1-'],
+    answer: 1,
+    explain: 'Copy: count 2. Move from b to c: count stays 2 and b becomes empty.',
+  },
+  {
+    type: 'code',
+    prompt: 'Make this observer pattern leak-free and safe: subjects must not keep dead observers alive, and notification must skip observers that are gone.',
+    lang: 'cpp',
+    lines: [
+      'class Subject {',
+      {
+        options: ['  std::vector<std::weak_ptr<Observer>> obs_;', '  std::vector<std::shared_ptr<Observer>> obs_;', '  std::vector<Observer*> obs_;'],
+        answer: 0,
+        explain: 'weak_ptr: doesn’t keep observers alive and can tell whether they still exist. shared_ptr would keep them alive forever; raw pointers can dangle.',
+      },
+      'public:',
+      '  void attach(const std::shared_ptr<Observer>& o) { obs_.push_back(o); }',
+      '  void notify(const Event& e) {',
+      '    std::erase_if(obs_, [&](const std::weak_ptr<Observer>& w) {',
+      {
+        options: ['      if (auto o = w.lock()) {', '      if (!w.expired()) {', '      if (w.use_count() > 0) {'],
+        answer: 0,
+        explain: 'Only `lock()` gives an atomic check-and-acquire. The other options race with destruction on another thread.',
+      },
+      '        o->on_event(e);',
+      {
+        options: ['        return false;   // keep', '        return true;    // remove', '        return o == nullptr;'],
+        answer: 0,
+        explain: '`erase_if` removes elements for which the predicate returns true; a live observer must be kept.',
+      },
+      '      }',
+      '      return true;        // expired: prune it',
+      '    });',
+      '  }',
+      '};',
+    ],
+    explain: 'weak_ptr + lock() + pruning expired entries is the canonical leak-free, thread-friendly observer list.',
+  },
+  {
+    type: 'code',
+    prompt: 'Write a `Pool` handing out objects as `unique_ptr`s with a custom deleter that returns the object to the pool instead of deleting it.',
+    lang: 'cpp',
+    lines: [
+      'class Pool {',
+      '  std::vector<std::unique_ptr<Buffer>> free_;',
+      'public:',
+      '  struct Return {',
+      '    Pool* pool;',
+      {
+        options: [
+          '    void operator()(Buffer* b) const { pool->free_.emplace_back(b); }',
+          '    void operator()(Buffer* b) const { delete b; }',
+          '    void operator()(Buffer* b) const { pool->free_.push_back(std::unique_ptr<Buffer>()); }',
+        ],
+        answer: 0,
+        explain: 'The deleter re-adopts the raw pointer into the free list instead of destroying it.',
+      },
+      '  };',
+      '  using Handle = std::unique_ptr<Buffer, Return>;',
+      '  Handle acquire() {',
+      '    if (free_.empty()) free_.push_back(std::make_unique<Buffer>());',
+      {
+        options: [
+          '    Buffer* b = free_.back().release();',
+          '    Buffer* b = free_.back().get();',
+          '    Buffer* b = new Buffer(*free_.back());',
+        ],
+        answer: 0,
+        explain: '`release()` transfers ownership out of the free-list entry; `get()` would leave two owners.',
+      },
+      '    free_.pop_back();',
+      {
+        options: ['    return Handle(b, Return{this});', '    return Handle(b);', '    return std::make_unique<Buffer>(*b);'],
+        answer: 0,
+        explain: 'Construct the handle with a deleter that knows which pool to return to. (Return has state, so the Handle is 16 bytes.)',
+      },
+      '  }',
+      '};',
+    ],
+    explain: 'Custom deleters turn unique_ptr into a general ownership-transfer tool — here for object pooling without allocations in the hot path.',
+  },
+];
+
+export default quiz;
