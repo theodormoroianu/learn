@@ -500,12 +500,22 @@ input[type='range']:active::-webkit-slider-thumb {
 .menu-btn {
   display: none;
 }
+.sidebar-toggle {
+  margin-right: -4px;
+  color: var(--muted);
+}
+.sidebar-toggle:hover {
+  color: var(--text);
+}
 @media (max-width: 860px) {
   .header-nav {
     display: none;
   }
   .menu-btn {
     display: inline-flex;
+  }
+  .sidebar-toggle {
+    display: none;
   }
 }
 
@@ -520,25 +530,88 @@ input[type='range']:active::-webkit-slider-thumb {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
   min-height: calc(100vh - var(--header-h));
+  transition: grid-template-columns 0.28s var(--ease-out);
+}
+.layout.resizing {
+  transition: none;
+}
+.layout.sidebar-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr);
 }
 .sidebar {
+  grid-column: 1;
+  grid-row: 1;
   position: sticky;
   top: var(--header-h);
   height: calc(100vh - var(--header-h));
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 20px 14px 40px;
   border-right: 1px solid var(--border);
   scrollbar-width: thin;
+}
+/* keep the nav at full width so it clips (not re-wraps) while the column animates */
+.sidebar > nav {
+  min-width: calc(var(--sidebar-w) - 29px);
+}
+.sidebar-collapsed > .sidebar {
+  visibility: hidden;
+  /* stay visible while the column animates closed */
+  transition: visibility 0s linear 0.28s;
+}
+/* drag handle straddling the sidebar's right border */
+.sidebar-resizer {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  position: sticky;
+  top: var(--header-h);
+  z-index: 5;
+  width: 9px;
+  height: calc(100vh - var(--header-h));
+  margin-right: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: 0;
+  outline: none;
+}
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.sidebar-resizer:hover::after,
+.layout.resizing > .sidebar-resizer::after {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.sidebar-resizer:focus-visible::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+body.sidebar-resizing,
+body.sidebar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 .main {
   min-width: 0;
   padding: 32px 24px 96px;
 }
 @media (max-width: 860px) {
-  .layout {
+  .layout,
+  .layout.sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
-  .layout > .sidebar {
+  .layout > .sidebar,
+  .layout > .sidebar-resizer {
     display: none;
   }
   .main {

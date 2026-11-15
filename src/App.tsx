@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { HashRouter, Outlet, Route, Routes, useLocation, useParams, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Header } from './components/Header';
@@ -9,6 +9,7 @@ import { TrackPage } from './pages/TrackPage';
 import { ChapterQuizPage, LessonPage } from './pages/LessonPage';
 import { getTrack } from './content';
 import { ThemeProvider } from './lib/theme';
+import { useSidebar } from './lib/useSidebar';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -23,15 +24,20 @@ function TrackLayout() {
   const track = getTrack(trackId);
   const [drawer, setDrawer] = useState(false);
   const { pathname } = useLocation();
+  const sidebar = useSidebar();
   useEffect(() => setDrawer(false), [pathname]);
   if (!track) return <Navigate to="/" replace />;
   return (
     <>
-      <Header showMenu onMenu={() => setDrawer(true)} />
-      <div className={`layout track-${track.id}`}>
-        <aside className="sidebar">
+      <Header showMenu onMenu={() => setDrawer(true)} sidebar={{ collapsed: sidebar.collapsed, toggle: sidebar.toggle }} />
+      <div
+        className={`layout track-${track.id}${sidebar.collapsed ? ' sidebar-collapsed' : ''}${sidebar.resizing ? ' resizing' : ''}`}
+        style={{ '--sidebar-w': `${sidebar.width}px` } as CSSProperties}
+      >
+        <aside className="sidebar" id="sidebar" inert={sidebar.collapsed}>
           <Sidebar track={track} />
         </aside>
+        {!sidebar.collapsed && <div className="sidebar-resizer" {...sidebar.handleProps} />}
         <main className="main">
           <Outlet />
         </main>

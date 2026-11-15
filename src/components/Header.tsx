@@ -1,15 +1,40 @@
 import { NavLink, Link } from 'react-router-dom';
-import { Menu, Moon, Sun, Waypoints } from 'lucide-react';
+import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, Waypoints } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { tracks } from '../content';
 
-export function Header({ onMenu, showMenu }: { onMenu?: () => void; showMenu?: boolean }) {
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+export function Header({
+  onMenu,
+  showMenu,
+  sidebar,
+}: {
+  onMenu?: () => void;
+  showMenu?: boolean;
+  /** Desktop sidebar collapse control (track pages only). */
+  sidebar?: { collapsed: boolean; toggle: () => void };
+}) {
   const { theme, toggle } = useTheme();
+  const sidebarLabel = `${sidebar?.collapsed ? 'Show' : 'Hide'} sidebar (${isMac ? '⌘' : 'Ctrl+'}B)`;
   return (
     <header className="app-header">
       {showMenu && (
         <button className="btn btn-ghost btn-icon menu-btn" onClick={onMenu} aria-label="Open chapters">
           <Menu />
+        </button>
+      )}
+      {sidebar && (
+        <button
+          className="btn btn-ghost btn-icon sidebar-toggle"
+          onClick={sidebar.toggle}
+          aria-label={sidebar.collapsed ? 'Show sidebar' : 'Hide sidebar'}
+          aria-expanded={!sidebar.collapsed}
+          aria-controls="sidebar"
+          aria-keyshortcuts="Control+B Meta+B"
+          title={sidebarLabel}
+        >
+          {sidebar.collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
         </button>
       )}
       <Link to="/" className="brand">
