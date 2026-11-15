@@ -23,7 +23,7 @@ export const cppTrack: TrackMeta = {
       title: 'Containers Under the Hood',
       summary: 'How std::vector, deque, string, map and unordered_map are implemented.',
       lessons: [
-        { id: 'vector', title: 'std::vector internals', summary: 'Three pointers, geometric growth, amortised O(1) and iterator invalidation.', minutes: 16, requires: ['modern/move'], load: () => import('./c2/l1') },
+        { id: 'vector', title: 'std::vector internals', summary: 'Three pointers, geometric growth, amortised O(1) and iterator invalidation.', minutes: 20, requires: ['modern/move'], load: () => import('./c2/l1') },
         { id: 'sequences', title: 'string, array, deque & list', summary: 'Small-string optimisation, chunked deques and node-based lists.', minutes: 14, requires: ['containers/vector'], load: () => import('./c2/l2') },
         { id: 'associative', title: 'map & unordered_map', summary: 'Red-black trees, hash buckets, load factors and rehashing.', minutes: 16, requires: ['containers/vector'], load: () => import('./c2/l3') },
       ],

@@ -29,27 +29,184 @@ export default function Lesson() {
       `}</Code>
       <p>
         Elements in <code>[begin_, end_)</code> are live objects. Memory in <code>[end_, end_of_storage_)</code> is{' '}
-        <strong>raw storage</strong>: allocated, but no objects constructed there yet.
-        <Help title="Raw storage, allocators and placement new">
+        <strong>raw storage</strong>: allocated, but no objects constructed there yet. How can memory exist without
+        objects in it? That is the subject of the next section.
+        <Help title="Under the hood: allocator_traits">
           <p>
-            A vector separates <em>allocating memory</em> from <em>constructing objects</em>. It asks its allocator for
-            raw bytes (<code>allocator_traits::allocate</code>, which ultimately calls <code>operator new</code>), and
-            later constructs elements in that memory with <strong>placement new</strong>:
+            The next section uses <code>::operator new</code> and placement new directly. A real vector routes every
+            step through its allocator via <code>std::allocator_traits&lt;Alloc&gt;</code>:
           </p>
-          <pre>
-            <code>{`::new (static_cast<void*>(end_)) T(std::forward<Args>(args)...);  // construct in place
-++end_;`}</code>
-          </pre>
+          <ul>
+            <li>
+              <code>allocate(a, n)</code> / <code>deallocate(a, p, n)</code> — raw bytes for <code>n</code> objects;
+            </li>
+            <li>
+              <code>construct(a, p, args...)</code> — defaults to <code>std::construct_at</code> (placement new);
+            </li>
+            <li>
+              <code>destroy(a, p)</code> — defaults to <code>std::destroy_at</code> (<code>p-&gt;~T()</code>).
+            </li>
+          </ul>
           <p>
-            Destroying an element calls its destructor explicitly (<code>p-&gt;~T()</code>) without freeing memory.
-            Only when the whole buffer is discarded is it returned with <code>deallocate</code>.
-          </p>
-          <p>
-            This is why <code>reserve(n)</code> doesn’t create any elements (size stays 0) while{' '}
-            <code>resize(n)</code> does, and why <code>T</code> doesn’t need a default constructor for{' '}
-            <code>reserve</code>.
+            The indirection lets custom allocators (memory pools, <code>std::pmr</code> arenas, shared memory) supply
+            the bytes or hook construction, while <code>std::vector</code>’s own code stays the same.
           </p>
         </Help>
+      </p>
+
+      <h2>Allocating memory without creating objects</h2>
+      <p>
+        Here is the key idea behind the whole design: a vector <strong>cannot</strong> simply allocate an array of{' '}
+        <code>T</code> with <code>new T[capacity]</code>. That expression doesn’t just get memory — it also runs{' '}
+        <code>T</code>’s constructor for <em>every</em> slot, including the spare capacity nobody has used yet. So
+        instead a vector allocates <strong>raw, uninitialised bytes</strong>, and constructs objects in them one at a
+        time, only when elements are actually added.
+      </p>
+
+      <h3>The problem with new T[n]</h3>
+      <p>Take a type that announces every construction and destruction:</p>
+      <Code title="new T[n] constructs everything">{`
+        struct Widget {
+          Widget()  { std::puts("Widget()"); }
+          ~Widget() { std::puts("~Widget()"); }
+        };
+
+        // We want room for 8, but we only use 1…
+        Widget* a = new Widget[8]; // prints "Widget()" 8×
+        delete[] a;                // prints "~Widget()" 8×
+
+        std::vector<Widget> v;
+        v.reserve(8);              // prints nothing
+        v.emplace_back();          // prints "Widget()" once
+      `}</Code>
+      <p>
+        If a vector were built on <code>new T[cap]</code>, every <code>reserve</code> and every growth step would
+        construct <code>cap</code> objects up front. That is:
+      </p>
+      <ul>
+        <li>
+          <strong>Wasteful.</strong> Constructors can be expensive: a type that opens a file, locks a mutex or
+          allocates its own buffer would do so for hundreds of slots that may never be used.
+        </li>
+        <li>
+          <strong>Sometimes impossible.</strong> <code>new T[n]</code> needs a default constructor. Many types have
+          none (think of a <code>Connection</code> that must be given an address), yet{' '}
+          <code>std::vector&lt;Connection&gt;</code> works perfectly well.
+        </li>
+        <li>
+          <strong>Semantically wrong.</strong> The buffer would hold <code>capacity()</code> live objects, not{' '}
+          <code>size()</code>, so “size” would no longer mean “number of objects”. <code>push_back</code> would have
+          to <em>assign</em> over an existing placeholder object rather than create a new one, and{' '}
+          <code>delete[]</code> would run destructors on slots that never held a real element.
+        </li>
+      </ul>
+
+      <h3>The solution: two separate steps</h3>
+      <p>A vector splits “get memory” and “create an object” apart, and does the same in reverse:</p>
+      <ol>
+        <li>
+          <strong>Allocate raw bytes.</strong> <code>::operator new(cap * sizeof(T))</code> (or{' '}
+          <code>std::allocator&lt;T&gt;().allocate(cap)</code>) returns a block of memory big enough for{' '}
+          <code>cap</code> objects — but no constructor runs. No <code>T</code> exists yet.
+        </li>
+        <li>
+          <strong>Construct in place, one at a time.</strong> When <code>push_back</code> or{' '}
+          <code>emplace_back</code> runs, the vector builds exactly one object in the first free slot with{' '}
+          <strong>placement new</strong>: <code>::new (static_cast&lt;void*&gt;(p)) T(args...)</code>, or{' '}
+          <code>std::construct_at(p, args...)</code> in C++20. Placement new allocates nothing; it just runs the
+          constructor at address <code>p</code>.
+        </li>
+        <li>
+          <strong>Tear down in mirror image.</strong> To destroy, call the destructor explicitly —{' '}
+          <code>p-&gt;~T()</code> or <code>std::destroy_at(p)</code> — on only the <code>size()</code> live elements.
+          That ends each object’s lifetime but frees no memory. Then return the whole block with{' '}
+          <code>::operator delete</code> (or <code>deallocate</code>).
+        </li>
+      </ol>
+      <p>
+        What about alignment? <code>::operator new</code> returns memory suitably aligned for any standard type, so
+        a <code>T*</code> into it is fine. Over-aligned types (say, <code>alignas(64)</code>) need the{' '}
+        <code>std::align_val_t</code> overload of <code>operator new</code>; <code>std::allocator</code> picks the
+        right one for you.
+      </p>
+
+      <h3>A mini-vector</h3>
+      <p>
+        Here are those primitives at work. To keep it short, this version ignores exception safety (a throwing
+        constructor or move would leak or lose elements; a real vector guards every step) and forbids copying.
+      </p>
+      <Code title="mini_vector.cpp" hl={[15, 16, 31, 37, 38]}>{`
+        template <class T>
+        class MiniVec {
+          T* begin_ = nullptr;          // first live object
+          T* end_ = nullptr;            // one past the last one
+          T* end_of_storage_ = nullptr; // one past the raw bytes
+
+        public:
+          MiniVec() = default;
+          MiniVec(const MiniVec&) = delete;  // keep it short
+          MiniVec& operator=(const MiniVec&) = delete;
+
+          void reserve(std::size_t cap) {
+            if (cap <= capacity()) return;
+            // (1) raw bytes: memory, but no T objects yet
+            T* nb = static_cast<T*>(
+                ::operator new(cap * sizeof(T)));
+            // move the live objects into the new bytes
+            T* ne = std::uninitialized_move(begin_, end_, nb);
+            // (3) end the old objects, then free old bytes
+            std::destroy(begin_, end_);
+            ::operator delete(begin_);
+            begin_ = nb;
+            end_ = ne;
+            end_of_storage_ = nb + cap;
+          }
+
+          void push_back(const T& x) {
+            if (end_ == end_of_storage_)
+              reserve(capacity() ? 2 * capacity() : 1);
+            // (2) construct ONE object in the first raw slot
+            ::new (static_cast<void*>(end_)) T(x);
+            ++end_;  // the slot now holds a live object
+          }
+
+          ~MiniVec() {
+            for (T* p = begin_; p != end_; ++p)
+              p->~T();                 // only [begin_, end_)
+            ::operator delete(begin_); // the whole capacity
+          }
+
+          std::size_t size() const { return end_ - begin_; }
+          std::size_t capacity() const {
+            return end_of_storage_ - begin_;
+          }
+        };
+      `}</Code>
+      <p>
+        Notice that <code>std::uninitialized_move</code> is used rather than <code>std::move</code> or{' '}
+        <code>std::copy</code>: the destination is raw memory, so elements must be <em>constructed</em> there, not
+        assigned to. (A real vector moves with <code>std::move_if_noexcept</code> here, which is why the checklist at
+        the end asks for a <code>noexcept</code> move constructor.)
+      </p>
+
+      <h3>Back to the three pointers</h3>
+      <p>The three pointers now have a precise meaning:</p>
+      <ul>
+        <li>
+          <code>[begin_, end_)</code> — <strong>constructed objects</strong>. Exactly <code>size()</code> of them,
+          and these are the only ones whose destructors will ever run.
+        </li>
+        <li>
+          <code>[end_, end_of_storage_)</code> — <strong>raw bytes</strong>. Allocated and correctly aligned, but no
+          object lives there. <code>push_back</code> turns the first of these bytes into an object and bumps{' '}
+          <code>end_</code>; <code>pop_back</code> destroys the last object and turns its slot back into raw bytes.
+        </li>
+      </ul>
+      <p>
+        This also explains <code>reserve</code> versus <code>resize</code>. <code>reserve(n)</code> only allocates
+        raw storage: <code>capacity()</code> grows, <code>size()</code> stays the same, and no constructor runs — which
+        is why it works even when <code>T</code> has no default constructor. <code>resize(n)</code> actually{' '}
+        <em>constructs</em> objects (value-initialising them) until <code>size() == n</code>, so it does need one.
       </p>
 
       <h2>Growth and amortised O(1) push_back</h2>
@@ -220,6 +377,27 @@ export const quiz: Question[] = [
     options: ['0 and ≥ 100', '100 and 100', '100 and ≥ 100', '0 and 0'],
     answer: 0,
     explain: '`reserve` allocates raw storage only; no elements are constructed. `resize(100)` would change the size.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'Why does `std::vector` not get its buffer with `new T[capacity]`? Select all that apply.',
+    options: [
+      'It would run T’s constructor for every slot, including unused capacity',
+      'It would not compile for types without a default constructor',
+      '`new T[n]` does not return contiguous memory',
+      'Destructors would later run on slots that never held a real element',
+    ],
+    answer: [0, 1, 3],
+    explain: 'Arrays from `new T[n]` are contiguous, but they contain n live objects. A vector wants raw bytes (`::operator new`) and constructs each element with placement new only when it is added.',
+  },
+  {
+    type: 'mcq',
+    prompt: '`Widget`’s default constructor prints a line. How many lines does this print?',
+    code: 'std::vector<Widget> v;\nv.reserve(8);\nv.emplace_back();',
+    lang: 'cpp',
+    options: ['0', '1', '8', '9'],
+    answer: 1,
+    explain: '`reserve(8)` only allocates raw bytes, so no constructor runs. `emplace_back()` constructs exactly one Widget in place. With `new Widget[8]` you would see 8.',
   },
   {
     type: 'mcq',
