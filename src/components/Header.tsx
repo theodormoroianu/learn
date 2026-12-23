@@ -2,6 +2,7 @@ import { NavLink, Link } from 'react-router-dom';
 import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, Waypoints } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import { tracks } from '../content';
+import { BrandMark } from './BrandMark';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -37,9 +38,9 @@ export function Header({
           {sidebar.collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
         </button>
       )}
-      <Link to="/" className="brand">
-        <span className="brand-logo">λ</span>
-        <span>Learn</span>
+      <Link to="/" className="brand" aria-label="Underhood — home">
+        <BrandMark />
+        <span>Underhood</span>
       </Link>
       <nav className="header-nav">
         {tracks.map((t) => (

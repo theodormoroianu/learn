@@ -43,6 +43,9 @@ function buildNodes(): Map<string, Node> {
 
 const NODES = buildNodes();
 
+/** Compact track names for the filter control. */
+const SHORT_LABEL: Record<TrackId, string> = { cpp: 'C++', python: 'Polars', stats: 'Stats', llm: 'LLMs' };
+
 function ancestors(key: string, acc = new Set<string>()) {
   for (const r of NODES.get(key)?.requires ?? []) {
     if (!acc.has(r)) {
@@ -304,7 +307,7 @@ export function Roadmap() {
         <Segmented
           value={filter}
           onChange={(v) => (setFilter(v), setFocus(null))}
-          options={[{ value: 'all', label: 'All tracks' }, ...tracks.map((t) => ({ value: t.id, label: t.id === 'cpp' ? 'C++' : t.id === 'python' ? 'Polars' : 'Stats' }))]}
+          options={[{ value: 'all', label: 'All tracks' }, ...tracks.map((t) => ({ value: t.id, label: SHORT_LABEL[t.id] }))]}
         />
         <Segmented
           value={mode}

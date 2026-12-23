@@ -61,7 +61,7 @@ export interface ChapterMeta {
   loadQuiz: () => Promise<{ default: Question[] }>;
 }
 
-export type TrackId = 'cpp' | 'python' | 'stats';
+export type TrackId = 'cpp' | 'python' | 'stats' | 'llm';
 
 export interface TrackMeta {
   id: TrackId;

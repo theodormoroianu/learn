@@ -2,8 +2,9 @@ import type { TrackId, TrackMeta } from './types';
 import { cppTrack } from './cpp';
 import { pythonTrack } from './python';
 import { statsTrack } from './stats';
+import { llmTrack } from './llm';
 
-export const tracks: TrackMeta[] = [cppTrack, pythonTrack, statsTrack];
+export const tracks: TrackMeta[] = [cppTrack, pythonTrack, statsTrack, llmTrack];
 
 export const getTrack = (id: string | undefined) => tracks.find((t) => t.id === id);
 

@@ -6,6 +6,8 @@ export interface ProgressState {
   lessons: Record<string, { visited?: boolean; quizBest?: number; completed?: boolean }>;
   /** key: `${track}/${chapter}` */
   chapterQuiz: Record<string, number>;
+  /** Most recently opened lesson key (drives "continue where you left off"). */
+  last?: string;
 }
 
 const KEY = 'learn.progress.v1';
@@ -41,8 +43,8 @@ export const progress = {
     return () => subs.delete(f);
   },
   visit(key: string) {
-    if (state.lessons[key]?.visited) return;
-    commit({ ...state, lessons: { ...state.lessons, [key]: { ...state.lessons[key], visited: true } } });
+    if (state.lessons[key]?.visited && state.last === key) return;
+    commit({ ...state, last: key, lessons: { ...state.lessons, [key]: { ...state.lessons[key], visited: true } } });
   },
   lessonQuiz(key: string, score: number) {
     const prev = state.lessons[key] ?? {};

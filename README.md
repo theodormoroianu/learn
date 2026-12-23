@@ -1,12 +1,13 @@
-# Learning platform
+# Underhood
 
-An interactive learning platform built with React + TypeScript (Vite), with three tracks:
+*See how things really work.* Underhood is an interactive learning platform built with React + TypeScript (Vite), with four tracks:
 
 | Track | Chapters | Highlights |
 |---|---|---|
 | **Modern C++** | Essentials · Containers under the hood · Smart pointers · Templates · Advanced idioms | vector growth, SSO, deque, hash-map and `shared_ptr` control-block visualisers; deduction explorer; fold expander; litmus tests for the memory model |
 | **Python · NumPy · Polars** | Foundations · Polars fundamentals · Aggregation & windows · Joins & reshaping · Lazy engine, time series & quant recipes | every code cell is **real CPython running in the browser** (Pyodide/WebAssembly) with NumPy and Polars |
 | **Statistics** | Describing data · Probability · Distributions · Inference · Regression · Statistics for trading | ~20 interactive widgets: CLT, CI coverage, power, multiple testing, regression/overfitting, volatility drag, AR(1)/ACF, Kelly, drawdowns |
+| **LLMs & Transformers** | Neural-network foundations · Text as numbers · Attention · The Transformer · Training at scale · Inference · Efficient attention & long context · Mixture of Experts · Post-training · Running models yourself · Using & evaluating LLMs | *in progress* |
 
 Each chapter has lessons, and each lesson ends with a quiz. Each chapter also ends with a longer quiz. Quizzes include
 **code-assembly questions**: instead of typing, you pick the right line for every critical step, which works well on a
@@ -35,7 +36,7 @@ src/
   content/<track>/cN/lM.tsx        a lesson: default export = content, `quiz` = lesson quiz
   content/<track>/cN/quiz.tsx      chapter quiz
   components/                      UI kit: Help popover, Code, Math (KaTeX), Quiz engine, PyRunner, Plot
-  widgets/{cpp,python,stats}/      interactive widgets used by lessons
+  widgets/{cpp,python,stats,llm}/  interactive widgets used by lessons
   lib/                             theme, progress store, Pyodide client, numerical helpers
 public/pyodide-worker.js           module Web Worker hosting CPython (Pyodide 314.0.7 from jsDelivr)
 ```
