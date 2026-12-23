@@ -5,6 +5,7 @@ import { M, MB } from '../../../components/ui/Math';
 import { Callout } from '../../../components/lesson/Callout';
 import { PyRunner } from '../../../components/lesson/PyRunner';
 import { TransformerParamsWidget } from '../../../widgets/llm/TransformerParams';
+import { TransformerInActionWidget } from '../../../widgets/llm/TransformerInAction';
 
 export default function Lesson() {
   return (
@@ -98,6 +99,25 @@ export default function Lesson() {
         token flows through the stack: a (B, 1, d) forward pass that reads the cache in each attention layer. That is
         the KV cache of chapter 6, and it turns generation into a sequence of tiny passes whose cost is dominated by{' '}
         <em>reading the weights</em> from memory.
+      </Callout>
+
+      <h2>Model in action: following the tensors</h2>
+      <p>
+        The table above lists the stages; the widget below runs them on a real (tiny) model: 4 tokens, <M>d = 8</M>, one
+        head, 2 layers, every intermediate tensor shown as a row of coloured cells per token. Step through it once in
+        prefill mode, then switch to decoding and watch which rows are computed fresh and which are only read.
+      </p>
+      <TransformerInActionWidget />
+      <Callout kind="tip" title="So: are keys and values made token by token, or all at once?">
+        Both, depending on which axis you look at. Keys and values exist <b>per layer and per token</b>: in layer{' '}
+        <M>l</M>, token <M>i</M>’s key is its own residual-stream row times that layer’s weights,{' '}
+        <M>{'k_i = x_i^{(l)} W_K^{(l)}'}</M> (same for <M>v_i</M>). In <b>training and prefill</b> all tokens go at once —
+        a single <M>{'X^{(l)} W_K'}</M> matmul yields every token’s key for that layer, and the causal mask keeps token{' '}
+        <M>i</M> from using later ones. But <b>layers are sequential</b>: layer 2’s keys need layer 1’s output, so it is
+        “all tokens at once, one layer at a time”. In <b>decoding</b> only the new token flows through the stack; in each
+        layer it makes its own <M>q, k, v</M>, appends <M>k, v</M> to that layer’s KV cache and attends with <M>q</M> over
+        all cached rows. The old rows never change — causality means earlier tokens never saw the new one — which is
+        exactly why caching them is valid.
       </Callout>
 
       <h2>A complete model in 60 lines</h2>
@@ -523,5 +543,18 @@ export const quiz: Question[] = [
     answer: 0,
     explain:
       'FFN: 5.64 B of 8.03 B ≈ 70%. Attention ≈ 17% (GQA shrinks $W_K$, $W_V$), vocabulary matrices ≈ 13%, norms a negligible 266 k.',
+  },
+  {
+    type: 'mcq',
+    prompt: 'During prefill of a 1,000-token prompt through a 32-layer model, how are the keys of layer 2 obtained?',
+    options: [
+      'One matmul of layer 1’s output (all 1,000 rows) with layer 2’s $W_K$, after layer 1 has finished',
+      'One matmul of the token embeddings with layer 2’s $W_K$, in parallel with layer 1',
+      'Token by token: 1,000 separate passes through layer 2',
+      'They are copied from layer 1’s keys, which are shared by all layers',
+    ],
+    answer: 0,
+    explain:
+      'Keys are per layer and per token: $K^{(2)} = X^{(2)} W_K^{(2)}$, where $X^{(2)}$ is layer 1’s output. All positions are computed together (the causal mask handles ordering), but layer 2 must wait for layer 1 — all tokens at once, one layer at a time.',
   },
 ];
