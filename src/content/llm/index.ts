@@ -131,5 +131,16 @@ export const llmTrack: TrackMeta = {
       ],
       loadQuiz: () => import('./c11/quiz'),
     },
+    {
+      id: 'beyond',
+      title: 'Inside & beyond the text model',
+      summary: 'Looking inside a trained network, transformers that see and hear, and distilling big models into small ones.',
+      lessons: [
+        { id: 'interpretability', title: 'Interpretability: what is going on inside', summary: 'Probes, the logit lens, circuits, superposition, sparse autoencoders and steering.', minutes: 18, requires: ['transformer/gpt', 'post-training/preference'], load: () => import('./c12/l1') },
+        { id: 'multimodal', title: 'Multimodal models: images, audio & video', summary: 'Vision transformers, patch and audio tokens, CLIP, vision-language models and image generation.', minutes: 17, requires: ['transformer/gpt', 'applications/rag'], load: () => import('./c12/l2') },
+        { id: 'distillation', title: 'Distillation & small models', summary: 'Teaching a small student from a big teacher: soft targets, on-policy distillation, pruning and why small models got so good.', minutes: 15, requires: ['post-training/reasoning', 'local/quantization'], load: () => import('./c12/l3') },
+      ],
+      loadQuiz: () => import('./c12/quiz'),
+    },
   ],
 };
